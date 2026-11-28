@@ -165,17 +165,28 @@ function ccs_job_programeaza_zilnic( $hook, $job ) {
 }
 
 /**
- * După ce un job zilnic a rulat, îl pune la loc în coadă.
+ * După ce un job zilnic s-a încheiat, îl pune la loc în coadă.
  *
- * Legat de `action_scheduler_after_execute`, nu scris în fiecare handler: patru handlere care își amintesc
- * fiecare să se reprogrameze sunt patru locuri de unde se poate uita. Dacă rularea a căzut, hook-ul ăsta nu se
- * declanșează, iar plasa e `ccs_joburi_verifica()`, care repune în coadă orice job care lipsește.
+ * Legat de `action_scheduler_completed_action`, nu de `action_scheduler_after_execute`. Diferența n-are nimic
+ * teoretic: în `ActionScheduler_Abstract_QueueRunner::process_action()`, `after_execute` se declanșează pe
+ * linia 104, iar `mark_complete()` abia pe 105. Chemată de acolo, verificarea „mai e ceva în coadă?” găsea
+ * chiar acțiunea care tocmai rulase și ieșea fără să reprogrameze nimic. Pe 28 noiembrie cele trei joburi de
+ * noapte au rulat la secundă și n-au mai revenit niciodată.
  *
- * @param int                   $action_id Id-ul acțiunii.
- * @param ActionScheduler_Action $actiune  Acțiunea.
+ * Legat și de eșecuri: un job care a căzut trebuie să se întoarcă mâine, nu să dispară. Plasa de pe
+ * `admin_init` rămâne pentru cazul în care nici cârligele astea nu se declanșează.
+ *
+ * Într-un singur loc, nu în cele patru handlere: patru locuri de unde se poate uita.
+ *
+ * @param int $action_id Id-ul acțiunii încheiate.
  * @return void
  */
-function ccs_joburi_dupa_rulare( $action_id, $actiune = null ) {
+function ccs_joburi_dupa_rulare( $action_id ) {
+	if ( ! class_exists( 'ActionScheduler' ) || ! function_exists( 'as_next_scheduled_action' ) ) {
+		return;
+	}
+
+	$actiune = ActionScheduler::store()->fetch_action( (int) $action_id );
 	if ( ! $actiune || ! method_exists( $actiune, 'get_hook' ) ) {
 		return;
 	}
@@ -191,7 +202,9 @@ function ccs_joburi_dupa_rulare( $action_id, $actiune = null ) {
 
 	ccs_job_programeaza_zilnic( $hook, $joburi[ $hook ] );
 }
-add_action( 'action_scheduler_after_execute', 'ccs_joburi_dupa_rulare', 10, 2 );
+add_action( 'action_scheduler_completed_action', 'ccs_joburi_dupa_rulare' );
+add_action( 'action_scheduler_failed_execution', 'ccs_joburi_dupa_rulare' );
+add_action( 'action_scheduler_failed_action', 'ccs_joburi_dupa_rulare' );
 
 /**
  * Oprește toate joburile.
