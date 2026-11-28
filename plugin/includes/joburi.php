@@ -42,7 +42,53 @@ function ccs_joburi_definitii() {
 	 *
 	 * @param array $joburi Joburile.
 	 */
-	return apply_filters( 'ccs_joburi', $joburi );
+	$joburi = apply_filters( 'ccs_joburi', $joburi );
+
+	// Joburile de noapte se leagă de ora de perete, nu de un interval. Vezi `ccs_joburi_porneste()`.
+	foreach ( $joburi as $hook => $job ) {
+		if ( ! isset( $job['ora'] ) && ! empty( $job['doar_noaptea'] ) ) {
+			$joburi[ $hook ]['ora'] = CCS_NOAPTE_DE_LA;
+		}
+	}
+
+	return $joburi;
+}
+
+/**
+ * Amprenta programării unui job, ca să se vadă când s-a schimbat.
+ *
+ * Fără ea, `ccs_joburi_porneste()` n-ar ști că un job programat pe interval trebuie trecut pe oră fixă: ar
+ * vedea că există deja o acțiune și ar pleca mai departe.
+ *
+ * @param array $job Definiția.
+ * @return string
+ */
+function ccs_job_amprenta( $job ) {
+	return isset( $job['ora'] )
+		? sprintf( 'zilnic:%02d:%02d', (int) $job['ora'], isset( $job['minut'] ) ? (int) $job['minut'] : 0 )
+		: 'interval:' . (int) $job['interval'];
+}
+
+/**
+ * Orarul unui job, scris pentru om.
+ *
+ * @param array $job Definiția.
+ * @return string
+ */
+function ccs_job_orar( $job ) {
+	if ( ! isset( $job['ora'] ) ) {
+		return sprintf(
+			/* translators: %d: câte minute. */
+			__( 'la fiecare %d minute', 'conex-conect-sync' ),
+			(int) $job['interval'] / MINUTE_IN_SECONDS
+		);
+	}
+
+	return sprintf(
+		/* translators: %s: ora, în forma HH:MM. */
+		__( 'zilnic la %s', 'conex-conect-sync' ),
+		sprintf( '%02d:%02d', (int) $job['ora'], isset( $job['minut'] ) ? (int) $job['minut'] : 0 )
+	);
 }
 
 /**
@@ -56,25 +102,96 @@ function ccs_joburi_porneste() {
 		return;
 	}
 
+	$amprente = (array) get_option( 'ccs_joburi_amprente', array() );
+
 	foreach ( ccs_joburi_definitii() as $hook => $job ) {
+		$amprenta   = ccs_job_amprenta( $job );
 		$urmatoarea = as_next_scheduled_action( $hook, null, CCS_GRUP_JOBURI );
+
+		if ( $urmatoarea && ( $amprente[ $hook ] ?? '' ) === $amprenta ) {
+			continue;
+		}
 		if ( $urmatoarea ) {
-			// Deja programat. Dacă intervalul s-a schimbat, îl luăm de la capăt.
-			if ( ccs_job_interval_programat( $hook ) === $job['interval'] ) {
-				continue;
-			}
 			as_unschedule_all_actions( $hook, null, CCS_GRUP_JOBURI );
 		}
 
-		// Fiecare job de noapte pornește la minutul lui: amândouă citesc din aceeași fereastră, iar rata de eșec a
-		// furnizorului crește pe parcursul nopții, deci nu are rost să concureze între ele.
-		$start = $job['doar_noaptea']
-			? ccs_joburi_urmatoarea_noapte( isset( $job['minut'] ) ? (int) $job['minut'] : 10 )
-			: time() + $job['interval'];
-		as_schedule_recurring_action( $start, $job['interval'], $hook, array(), CCS_GRUP_JOBURI );
-		ccs_jurnal( 'info', sprintf( 'Job programat: %s, la fiecare %d minute.', $hook, $job['interval'] / MINUTE_IN_SECONDS ) );
+		if ( isset( $job['ora'] ) ) {
+			ccs_job_programeaza_zilnic( $hook, $job );
+		} else {
+			as_schedule_recurring_action( time() + $job['interval'], $job['interval'], $hook, array(), CCS_GRUP_JOBURI );
+		}
+
+		$amprente[ $hook ] = $amprenta;
+		ccs_jurnal( 'info', sprintf( 'Job programat: %s, %s.', $hook, ccs_job_orar( $job ) ) );
 	}
+
+	update_option( 'ccs_joburi_amprente', $amprente, false );
 }
+
+/**
+ * Programează o rulare zilnică, la următoarea oră potrivită.
+ *
+ * O acțiune unică, nu una repetitivă, și se reprogramează după fiecare rulare. Pare mai multă muncă decât
+ * `as_schedule_recurring_action()`, dar celelalte două variante sunt amândouă greșite:
+ *
+ *   - **repetitiv pe interval** pune următoarea rulare la 24 de ore *după terminare*, deci fiecare întârziere
+ *     se adună. Măsurat pe 28 noiembrie: rezumatul pe email, programat la 13:07, rulase cu două ore
+ *     întârziere și se reprogramase singur la 15:22 a doua zi. Pe joburile legate de fereastra de noapte a
+ *     furnizorului, 19:00-05:00, în câteva săptămâni ar ieși din ea și n-ar mai merge deloc;
+ *   - **expresie cron** se evaluează în UTC, nu în fusul site-ului. `10 19 * * *` a ajuns programat la 21:10
+ *     ora României. Aș fi putut scrie ora în UTC, dar atunci s-ar muta cu o oră la fiecare schimbare de oră
+ *     de vară, de două ori pe an, în tăcere.
+ *
+ * Recalculând ora locală la fiecare reprogramare, ora rămâne aceeași și vara, și iarna.
+ *
+ * @param string $hook Hook-ul.
+ * @param array  $job  Definiția, cu `ora` și opțional `minut`.
+ * @return void
+ */
+function ccs_job_programeaza_zilnic( $hook, $job ) {
+	if ( ! function_exists( 'as_schedule_single_action' ) ) {
+		return;
+	}
+	$cand = ccs_joburi_urmatoarea_ora( (int) $job['ora'], isset( $job['minut'] ) ? (int) $job['minut'] : 0 );
+
+	// O margine de un minut. Reprogramarea se face chiar după ce jobul a rulat, iar dacă Action Scheduler l-a
+	// pornit cu câteva secunde mai devreme de minutul țintă, ora de azi e încă în viitor: s-ar reprograma la
+	// câteva secunde distanță și ar rula de două ori în aceeași seară.
+	if ( $cand < time() + MINUTE_IN_SECONDS ) {
+		$cand += DAY_IN_SECONDS;
+	}
+
+	as_schedule_single_action( $cand, $hook, array(), CCS_GRUP_JOBURI );
+}
+
+/**
+ * După ce un job zilnic a rulat, îl pune la loc în coadă.
+ *
+ * Legat de `action_scheduler_after_execute`, nu scris în fiecare handler: patru handlere care își amintesc
+ * fiecare să se reprogrameze sunt patru locuri de unde se poate uita. Dacă rularea a căzut, hook-ul ăsta nu se
+ * declanșează, iar plasa e `ccs_joburi_verifica()`, care repune în coadă orice job care lipsește.
+ *
+ * @param int                   $action_id Id-ul acțiunii.
+ * @param ActionScheduler_Action $actiune  Acțiunea.
+ * @return void
+ */
+function ccs_joburi_dupa_rulare( $action_id, $actiune = null ) {
+	if ( ! $actiune || ! method_exists( $actiune, 'get_hook' ) ) {
+		return;
+	}
+	$hook = $actiune->get_hook();
+
+	$joburi = ccs_joburi_definitii();
+	if ( ! isset( $joburi[ $hook ]['ora'] ) || ! ccs_setari()['joburi_pornite'] ) {
+		return;
+	}
+	if ( as_next_scheduled_action( $hook, null, CCS_GRUP_JOBURI ) ) {
+		return;
+	}
+
+	ccs_job_programeaza_zilnic( $hook, $joburi[ $hook ] );
+}
+add_action( 'action_scheduler_after_execute', 'ccs_joburi_dupa_rulare', 10, 2 );
 
 /**
  * Oprește toate joburile.
@@ -130,15 +247,27 @@ function ccs_job_interval_programat( $hook ) {
  * @return int Timestamp.
  */
 function ccs_joburi_urmatoarea_noapte( $minut = 10 ) {
-	// Ora se socotește în fusul furnizorului și se întoarce ca timestamp real, cum vrea Action Scheduler.
-	// Amestecul dintre `current_time('timestamp')` și `strtotime()` dă o oră deplasată cu offsetul fusului: pe un
-	// site pe Europe/Bucharest, un job gândit pentru 19:10 ajunge programat la 21:10.
+	return ccs_joburi_urmatoarea_ora( CCS_NOAPTE_DE_LA, $minut );
+}
+
+/**
+ * Următoarea oră și minut din zi, ca timestamp.
+ *
+ * Ora se socotește în fusul furnizorului și se întoarce ca timestamp real, cum vrea Action Scheduler.
+ * Amestecul dintre `current_time('timestamp')` și `strtotime()` dă o oră deplasată cu offsetul fusului: pe un
+ * site pe Europe/Bucharest, un job gândit pentru 19:10 ajunge programat la 21:10.
+ *
+ * @param int $ora   Ora, 0-23.
+ * @param int $minut Minutul, 0-59.
+ * @return int Timestamp.
+ */
+function ccs_joburi_urmatoarea_ora( $ora, $minut = 0 ) {
 	$acum = ccs_api_ora_furnizor();
 	if ( ! $acum ) {
 		return time() + HOUR_IN_SECONDS;
 	}
 
-	$tinta = $acum->setTime( CCS_NOAPTE_DE_LA, max( 0, min( 59, (int) $minut ) ), 0 );
+	$tinta = $acum->setTime( max( 0, min( 23, (int) $ora ) ), max( 0, min( 59, (int) $minut ) ), 0 );
 	if ( $tinta <= $acum ) {
 		$tinta = $tinta->modify( '+1 day' );
 	}
@@ -304,6 +433,7 @@ function ccs_joburi_stare() {
 			'pornit'     => (bool) $urmatoarea,
 			'urmatoarea' => is_int( $urmatoarea ) ? $urmatoarea : 0,
 			'interval'   => $job['interval'],
+			'orar'       => ccs_job_orar( $job ),
 		);
 	}
 	return $stare;
@@ -331,11 +461,22 @@ function ccs_joburi_verifica() {
 	}
 	set_transient( 'ccs_joburi_verificate', 1, HOUR_IN_SECONDS );
 
-	if ( as_next_scheduled_action( 'ccs_job_catalog', null, CCS_GRUP_JOBURI ) ) {
+	// Toate joburile, nu doar catalogul. Cele zilnice se reprogramează singure după fiecare rulare, dar dacă o
+	// rulare cade, nu se mai reprogramează nimeni: aici e singura plasă.
+	$lipsa = array();
+	foreach ( array_keys( ccs_joburi_definitii() ) as $hook ) {
+		if ( ! as_next_scheduled_action( $hook, null, CCS_GRUP_JOBURI ) ) {
+			$lipsa[] = $hook;
+		}
+	}
+	if ( ! $lipsa ) {
 		return;
 	}
 
-	ccs_jurnal( 'avertisment', 'Rularea automată era pornită, dar joburile lipseau din coadă. Le-am repus.' );
+	ccs_jurnal(
+		'avertisment',
+		sprintf( 'Rularea automată era pornită, dar lipseau din coadă: %s. Le-am repus.', implode( ', ', $lipsa ) )
+	);
 	ccs_joburi_porneste();
 }
 add_action( 'admin_init', 'ccs_joburi_verifica' );

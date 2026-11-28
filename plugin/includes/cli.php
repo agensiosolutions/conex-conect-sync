@@ -1116,7 +1116,7 @@ class CCS_CLI {
 		foreach ( ccs_joburi_stare() as $hook => $j ) {
 			WP_CLI::line( sprintf( '  %s', $j['nume'] ) );
 			WP_CLI::line( sprintf( '    %-20s %s', 'hook', $hook ) );
-			WP_CLI::line( sprintf( '    %-20s la %d minute', 'interval', $j['interval'] / MINUTE_IN_SECONDS ) );
+			WP_CLI::line( sprintf( '    %-20s %s', 'orar', $j['orar'] ) );
 			WP_CLI::line(
 				sprintf(
 					'    %-20s %s',

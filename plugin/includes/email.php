@@ -414,10 +414,25 @@ add_action( 'ccs_job_email', 'ccs_job_email' );
  * @return array Joburile.
  */
 function ccs_email_job( $joburi ) {
+	/**
+	 * La ce oră pleacă rezumatul zilnic.
+	 *
+	 * Dimineața, fiindcă rezumă noaptea care tocmai s-a încheiat: pozele, datele tehnice și importul rulează
+	 * între 19:10 și 19:40, iar omul vrea să le vadă la cafea, nu la prânz.
+	 *
+	 * Până acum jobul n-avea oră deloc: se programa la „acum plus douăzeci și patru de ore”, de la prima
+	 * pornire, deci ora lui era un accident și se muta singură la fiecare întârziere.
+	 *
+	 * @param int $ora Ora, 0-23.
+	 */
+	$ora = (int) apply_filters( 'ccs_email_ora', 8 );
+
 	$joburi['ccs_job_email'] = array(
 		'nume'         => __( 'Rezumatul zilnic pe email', 'conex-conect-sync' ),
 		'interval'     => DAY_IN_SECONDS,
 		'doar_noaptea' => false,
+		'ora'          => max( 0, min( 23, $ora ) ),
+		'minut'        => 0,
 	);
 	return $joburi;
 }
