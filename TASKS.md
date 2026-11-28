@@ -129,6 +129,14 @@ Sursa pentru pagina de taskuri (/start). Claude ține fișierul la zi; pagina do
 
 ## Gata
 
+- [x] Cronul chiar rulează, după ce o zi n-a rulat deloc (28.11.2026)
+      `wp` are `#!/usr/bin/env php`, iar PATH-ul cronului dă PHP-ul CGI, pe care WP-CLI refuză să ruleze.
+      Mesajul ieșea pe stdout, adică în `/dev/null`. Acum PHP-ul CLI e chemat cu calea întreagă și stdout
+      merge în jurnal. Dovedit cu o linie de cron care scrie o dată, patru tacte la exact două minute.
+- [x] Joburile zilnice se leagă de ora de perete (28.11.2026)
+      `as_schedule_recurring_action()` programa la interval după terminare, deci întârzierile se adunau.
+      Expresiile cron ale Action Scheduler se evaluează în UTC, deci nici ele nu merg. Acțiuni unice,
+      reprogramate la ora locală recalculată, corecte și peste schimbarea de oră. Emailul are acum 08:00.
 - [x] Cron de sistem, ca la un magazin serios (27.11.2026)
       Două linii în crontab la 5 minute, decalate cu 2: `wp cron event run --due-now` pentru tot ce e în
       WP-Cron, inclusiv LiteSpeed, și `wp action-scheduler run` direct pentru coada noastră. `MAILTO=""`, iar

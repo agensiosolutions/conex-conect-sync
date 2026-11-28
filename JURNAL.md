@@ -1,5 +1,50 @@
 # Jurnal conex-conect-sync
 
+## 28 noiembrie 2026
+
+**Cronul pus aseară n-a funcționat nicio zi, iar eu raportasem că merge.** Verificarea de azi a pornit de la
+niște cifre urâte: catalogul, programat la 30 de minute, avusese intervale de 48, 89 și 73 de minute, apoi o
+gaură de nouă ore între 02:25 și 12:18. Emailul de rezumat, programat la 13:07, plecase la 15:22.
+
+Două cauze, amândouă ale mele.
+
+**Prima, programarea.** `as_schedule_recurring_action()` pune următoarea rulare la interval *după terminare*,
+nu de la ora stabilită, deci fiecare întârziere se adună și nu se mai recuperează. Emailul se reprogramase
+singur pentru a doua zi la 15:22. Pe joburile de noapte, legate de fereastra 19:00-05:00 a furnizorului, în
+câteva săptămâni ar fi ieșit din ea și n-ar mai fi mers deloc.
+
+Prima reparație, cu `as_schedule_cron_action()`, a picat la probă pe local: Action Scheduler evaluează
+expresiile cron în UTC, iar `10 19 * * *` a ajuns programat la 21:10 ora noastră. Varianta bună e o acțiune
+unică reprogramată după fiecare rulare, cu ora locală recalculată de fiecare dată: corectă și peste
+schimbarea de oră de vară. Reprogramarea stă pe `action_scheduler_after_execute`, nu în cele patru handlere.
+
+**A doua, cronul însuși.** `/usr/local/bin/wp` are `#!/usr/bin/env php`, iar PATH-ul minimal al cronului îi dă
+`/usr/bin/php`, care e CGI. WP-CLI refuză să pornească și scrie de ce **pe stdout**, exact unde trimisesem eu
+ieșirea, în `/dev/null`. Jurnalul de erori a rămas gol și l-am citit ca pe o confirmare.
+
+Ce rulase joburile tot timpul era traficul, prin runnerul asincron al Action Scheduler. De-aia rafalele ziua
+și tăcerea noaptea. Reparația: PHP-ul CLI chemat explicit, fără dependență de PATH, și stdout dus în jurnal.
+Dovedit cu o linie de cron care scrie o dată într-un fișier, patru linii la exact două minute, ceva ce
+traficul nu poate falsifica. Odată cu asta au ieșit la iveală și niște erori LiteSpeed care se pierdeau de
+luni de zile.
+
+`Lecție:` Un script care pornește cu `#!/usr/bin/env php` depinde de PATH, iar cronul are alt PATH decât
+shell-ul tău. Pe cPanel, `/usr/bin/php` e CGI și `/usr/local/bin/php` e CLI, iar WP-CLI refuză să ruleze pe
+CGI. În cron cheamă binarul cu calea întreagă, întotdeauna.
+
+`Lecție:` Nu trimite niciodată stdout-ul unui job de cron în `/dev/null`. Multe unelte, WP-CLI printre ele,
+își scriu eroarea fatală pe stdout, nu pe stderr. Cu `--quiet`, o rulare reușită tace oricum, deci jurnalul
+crește numai când se strică ceva: nu plătești nimic pentru a vedea.
+
+`Lecție:` „Am instalat ceva și nu s-a plâns nimeni” nu e o dovadă că merge. Aseară am crezut că am dovedit
+cronul cu un eveniment de probă care a dispărut, dar ăla putea fi șters la fel de bine de trafic sau de
+propria mea vizită în admin. O dovadă bună e una pe care cauza greșită n-o poate produce: aici, un fișier pe
+care numai cronul îl poate scrie.
+
+`Lecție:` Când repari un ceas, verifică și fusul în care e citit, și unde ajunge zgomotul lui. Cele trei
+bug-uri de ieri și de azi, ora cu două ore în plus, expresia cron în UTC și stdout-ul la gunoi, sunt toate
+aceeași familie: un lucru scris într-un sistem de referință și citit în altul.
+
 ## 27 noiembrie 2026
 
 **Trei greșeli ale mele în ultima oră, toate din aceeași familie.** Iulian a apăsat „Salvează și probează” ca
