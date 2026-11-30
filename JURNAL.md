@@ -1,5 +1,36 @@
 # Jurnal conex-conect-sync
 
+## 30 noiembrie 2026
+
+**Reparațiile de vineri țin, și acum există dovada.** Cele trei joburi de noapte au rulat două zile la rând la
+secundă, 19:10:07, 19:25:07 și 19:40:05 vineri, aceleași ore sâmbătă, și **s-au reprogramat singure**. Emailul
+a plecat la 08:00:06 și 08:00:07, iar următorul e la 01.12 ora 08:00. Zero alunecare, față de cele două ore
+pe zi dinainte.
+
+Catalogul are intervale de 30-33 de minute, 45 de rulări în ultimele 24 de ore, fără nicio gaură, de când
+cronul cheamă PHP-ul CLI cu calea întreagă.
+
+**Oprirea optimizării de imagini din LiteSpeed n-a tăiat zgomotul, iar asta a fost o reparație pe ghicite.**
+Jurnalul de cron adunase 158 de linii în 39 de ore. Am căutat vinovatul rulând sarcinile LiteSpeed una câte
+una, iar eroarea venea din `litespeed_task_ucss`, nu din cea de imagini.
+
+Cauza de fond e mai simplă decât ce reparasem: **QUIC.cloud n-are nicio cheie de domeniu pe site-ul ăsta.**
+Nu doar optimizarea de imagini e moartă, ci toate funcțiile care depind de serviciul ăla, de când a fost
+instalată tema. Ce le ținea în viață era Guest Optimization, care încerca să genereze CSS prin cloud la
+fiecare rulare. Oprit, cu Guest Mode lăsat pornit, fiindcă ăla lucrează local și chiar face ceva.
+
+`Lecție:` Un mesaj de eroare dintr-un plugin mare nu spune care funcție l-a produs. „You will need to finish
+QUIC.cloud setup” venea deopotrivă de la imagini, CSS critic și CSS unic. Am oprit-o pe cea despre care
+vorbea omul și am raportat că am rezolvat, fără să verific. Când o unealtă are mai multe guri care scot
+aceeași propoziție, rulează-le pe rând până tace cea vinovată.
+
+`Lecție:` Înainte să oprești o funcție ca să-i tai zgomotul, întreabă dacă funcția a mers vreodată. Aici
+niciuna nu avea cum: lipsea cheia de domeniu. Asta transformă o decizie delicată, „oprim o optimizare de
+performanță?”, într-una banală, „ștergem ceva care n-a făcut nimic niciodată”.
+
+`Lecție:` Nu declara o reparație reușită pe baza unei singure rulări curate. Zgomotul ăsta ar fi trecut drept
+rezolvat dacă nu mă uitam din nou peste două zile în fișierul pe care îl golisem.
+
 ## 28 noiembrie 2026
 
 **Cronul pus aseară n-a funcționat nicio zi, iar eu raportasem că merge.** Verificarea de azi a pornit de la

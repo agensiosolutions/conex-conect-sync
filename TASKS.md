@@ -129,6 +129,13 @@ Sursa pentru pagina de taskuri (/start). Claude ține fișierul la zi; pagina do
 
 ## Gata
 
+- [x] Joburile se reprogramează singure, confirmat pe două zile (30.11.2026)
+      19:10:07, 19:25:07, 19:40:05 vineri; aceleași ore sâmbătă; emailul la 08:00:06 și 08:00:07. Zero
+      alunecare. Catalogul: 45 de rulări în 24 de ore, la 30-33 de minute, fără gaură.
+- [x] Zgomotul QUIC.cloud, oprit de la sursa adevărată (30.11.2026)
+      Oprirea optimizării de imagini nu fusese de ajuns: eroarea venea din `litespeed_task_ucss`, ținut în
+      viață de Guest Optimization. QUIC.cloud n-are cheie de domeniu, deci nicio funcție care depinde de el
+      n-a mers vreodată. Guest Mode rămâne pornit, lucrează local.
 - [x] Cronul chiar rulează, după ce o zi n-a rulat deloc (28.11.2026)
       `wp` are `#!/usr/bin/env php`, iar PATH-ul cronului dă PHP-ul CGI, pe care WP-CLI refuză să ruleze.
       Mesajul ieșea pe stdout, adică în `/dev/null`. Acum PHP-ul CLI e chemat cu calea întreagă și stdout
