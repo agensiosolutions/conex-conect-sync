@@ -2263,7 +2263,7 @@ function ccs_admin_tab_catalog() {
 
 	ccs_ui_antet_tab(
 		__( 'Catalogul', 'conex-conect-sync' ),
-		__( 'Starea celor două cataloage și operațiunile rămase de făcut.', 'conex-conect-sync' )
+		__( 'Ce are Conex și magazinul nu. Alegi categoria, te uiți la produse și hotărăști pe fiecare.', 'conex-conect-sync' )
 	);
 
 	// Ordinea e după ce poate face omul, nu după cât de interesant e. Distribuția celor douăzeci de mii de
@@ -2642,6 +2642,14 @@ function ccs_ui_catalog_de_mapat( $c ) {
 					);
 					?>
 				</span>
+				<?php
+				// Puntea care lipsea. Roli se uita la o categorie si vrea sa vada ce e in ea inainte sa
+				// hotarasca unde o pune; pana acum trebuia sa coboare singur pana la lista si sa o
+				// regaseasca in filtru.
+				?>
+				<button type="button" class="ccs-vezi-produsele" data-cale="<?php echo esc_attr( $cale ); ?>">
+					<?php esc_html_e( 'Vezi produsele', 'conex-conect-sync' ); ?>
+				</button>
 			</div>
 			<?php
 			wp_dropdown_categories(

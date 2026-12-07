@@ -569,6 +569,27 @@
 		incarcaLista( 1, true );
 	} );
 
+	/* „Vezi produsele” de pe o cale a furnizorului: pune calea in filtru, incarca lista si duce omul la ea.
+	   Fara asta, omul care se uita la o categorie trebuia sa coboare singur pana la lista si sa o regaseasca
+	   intr-un select cu nouazeci si sapte de intrari. */
+	document.addEventListener( 'click', function ( ev ) {
+		var b = ev.target.closest( '.ccs-vezi-produsele' );
+		if ( ! b ) {
+			return;
+		}
+		var sel = document.querySelector( '.ccs-filtre__form [name=ccs_cale]' );
+		var zona = document.querySelector( '[data-lista-produse]' );
+		if ( ! sel || ! zona ) {
+			return;
+		}
+		sel.value = b.dataset.cale;
+		incarcaLista( 1, true );
+		window.scrollTo( {
+			top: zona.getBoundingClientRect().top + window.scrollY - 160,
+			behavior: 'smooth'
+		} );
+	} );
+
 	/* Unde merg produsele dintr-o categorie a furnizorului. Fie alegi una care exista, fie scrii un nume si o
 	   creeaza pe loc: asta e ordinea in care lucreaza omul, care se uita intai la produse. */
 	document.addEventListener( 'click', function ( ev ) {

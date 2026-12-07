@@ -174,23 +174,28 @@ function ccs_aplica_lucreaza( $opt = array() ) {
 	}
 
 	$total_legate = (int) $plan['rezumat']['produse'];
-	$prag         = (float) $setari['prag_schimbari'];
+	// Limita se aplică înaintea frânei, nu după. Invers, frâna măsura planul întreg și oprea și o rulare
+	// cerută dinadins mică: pe 7 decembrie a refuzat un lot de probă de 20 de produse, fiindcă planul avea
+	// 3.933. Asta pune calea prudentă în același zid cu cea nesăbuită, iar omul învață să scrie `--forteaza`
+	// din reflex, ceea ce dezarmează frâna pentru totdeauna. Ea trebuie să răspundă la „rularea asta e prea
+	// mare?”, nu la „ce-ar fi fost dacă nu puneai limită?”.
+	if ( $opt['limita'] ) {
+		$randuri = array_slice( $randuri, 0, (int) $opt['limita'] );
+	}
+
+	$prag = (float) $setari['prag_schimbari'];
 	if ( ! $opt['proba'] && ! $opt['forteaza'] && $total_legate > 0 && $prag > 0
 		&& count( $randuri ) > $total_legate * $prag ) {
 		return new WP_Error(
 			'ccs_prea_multe',
 			sprintf(
 				/* translators: 1: produse de schimbat, 2: produse legate, 3: pragul în procente. */
-				__( 'Rularea ar atinge %1$d din %2$d produse legate, peste pragul de %3$d%%. M-am oprit fără să scriu. Verifică raportul, apoi rulează cu `--forteaza` dacă așa trebuie.', 'conex-conect-sync' ),
+				__( 'Rularea ar atinge %1$d din %2$d produse legate, peste pragul de %3$d%%. M-am oprit fără să scriu. Uită-te la raport, apoi rulează cu `--limita` pe un lot mic, sau cu `--forteaza` dacă așa trebuie.', 'conex-conect-sync' ),
 				count( $randuri ),
 				$total_legate,
 				(int) round( $prag * 100 )
 			)
 		);
-	}
-
-	if ( $opt['limita'] ) {
-		$randuri = array_slice( $randuri, 0, (int) $opt['limita'] );
 	}
 
 	$rezumat = array(

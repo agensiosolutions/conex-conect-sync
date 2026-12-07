@@ -29,7 +29,7 @@ function ccs_admin_taburi() {
 		'scaderi'   => array( __( 'Prețuri care coboară', 'conex-conect-sync' ), 'arrow-down-alt', __( 'Scăderi mai mari de jumătate', 'conex-conect-sync' ), 'scadere' ),
 		'subcost'   => array( __( 'Vândute sub cost', 'conex-conect-sync' ), 'warning', __( 'Preț mai mic decât achiziția', 'conex-conect-sync' ), 'sub_cost' ),
 		'stoc'      => array( __( 'Stocul', 'conex-conect-sync' ), 'archive', __( 'Cantități și produse epuizate', 'conex-conect-sync' ), '' ),
-		'catalog'   => array( __( 'Catalogul', 'conex-conect-sync' ), 'list-view', __( 'Starea celor două cataloage', 'conex-conect-sync' ), '' ),
+		'catalog'   => array( __( 'Catalogul', 'conex-conect-sync' ), 'list-view', __( 'Ce aduci de la furnizor', 'conex-conect-sync' ), '' ),
 		'acces'     => array( __( 'Accesul la furnizor', 'conex-conect-sync' ), 'admin-network', __( 'Tokenul și legătura cu Conex', 'conex-conect-sync' ), '' ),
 	);
 }
