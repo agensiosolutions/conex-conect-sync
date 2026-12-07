@@ -1,5 +1,35 @@
 # Jurnal conex-conect-sync
 
+## 7 decembrie 2026
+
+**Prima aplicare pe live. Magazinul e sincronizat cu furnizorul.** Roli a parcurs panoul și a luat deciziile:
+politica de preț aprobată, cele 63 de produse sub cost marcate „corectează”, epuizarea aprobată, 11 categorii
+mapate de mână. Patru produse le pusese pe „preț manual” pe 5 decembrie.
+
+Ce s-a scris, în două rulări: un lot de probă de 20 de produse, verificat produs cu produs pe site, apoi
+restul de 3.913 în 177 de secunde. În total 3.695 de prețuri, 3.467 de stocuri și 814 stări de stoc. 3.176 de
+prețuri au urcat, în medie cu 18,37 lei, iar 519 au coborât, în medie cu 13,20 lei. 505 produse au trecut pe
+epuizat și 309 au devenit disponibile.
+
+Verificat pe 40 de produse luate la întâmplare după aplicare, toate corecte, iar planul a rămas gol: 3.954 la
+zi, zero de schimbat. Un singur produs a rămas neatins, cel cu preț manual și scădere mare deodată, exact
+cum trebuie.
+
+Backup de 127 MB înainte, iar cele două rulări se pot da înapoi cu `wp ccs revino 432` și `433`.
+
+**O scăpare a mea, prinsă la lotul de probă.** Frâna de 25% se uită la mărimea planului întreg, nu la lotul
+care chiar se scrie, deci a refuzat și o rulare limitată la 20 de produse. Ordinea e greșită în
+`ccs_aplica_lucreaza()`: pragul se verifică înainte de `array_slice()`. Am folosit `--forteaza` pe lotul mic,
+dar asta face imposibilă o lansare pe etape fără să dezarmezi frâna, adică exact invers decât ar trebui.
+
+`Lecție:` O frână trebuie să măsoare ce urmează să se întâmple, nu ce s-ar fi putut întâmpla. Dacă verifici
+pragul înainte să aplici limita, o rulare prudentă e oprită cu aceeași severitate ca una nesăbuită, iar omul
+învață să pună `--forteaza` din reflex. Atunci frâna nu mai apără nimic.
+
+`Lecție:` Înainte să scrii o interogare pe un tabel propriu, uită-te la coloanele lui. Azi am greșit numele
+de trei ori la rând, în trei tabele diferite, și de fiecare dată rezultatul gol arăta ca un sistem fără date,
+nu ca o interogare greșită. Un `DESCRIBE` costă o secundă.
+
 ## 30 noiembrie 2026
 
 **Reparațiile de vineri țin, și acum există dovada.** Cele trei joburi de noapte au rulat două zile la rând la

@@ -129,6 +129,10 @@ Sursa pentru pagina de taskuri (/start). Claude ține fișierul la zi; pagina do
 
 ## Gata
 
+- [x] Prima aplicare pe live: magazinul e sincronizat (07.12.2026)
+      3.933 de produse atinse în două rulări (#432 lot de probă, #433 restul), 3.695 prețuri, 3.467 stocuri,
+      814 stări de stoc. 3.176 prețuri în sus (+18,37 lei în medie), 519 în jos. Backup de 127 MB înainte.
+      Verificat pe 40 de produse după aplicare, toate corecte; planul a rămas gol.
 - [x] Joburile se reprogramează singure, confirmat pe două zile (30.11.2026)
       19:10:07, 19:25:07, 19:40:05 vineri; aceleași ore sâmbătă; emailul la 08:00:06 și 08:00:07. Zero
       alunecare. Catalogul: 45 de rulări în 24 de ore, la 30-33 de minute, fără gaură.
