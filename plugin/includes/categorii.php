@@ -294,6 +294,56 @@ function ccs_categorii_reguli( $sursa = '' ) {
 }
 
 /**
+ * Leagă o cale a furnizorului de o categorie din magazin.
+ *
+ * Scrie regula pusă de om, care bate orice regulă învățată, și lasă urma în jurnalul de decizii. Stă aici, nu
+ * în endpointul de panou, fiindcă acum o cheamă două locuri: asocierea cu o categorie existentă și crearea
+ * uneia noi direct din catalog. Două copii ale aceleiași scrieri s-ar fi depărtat la prima schimbare.
+ *
+ * @param string $cale    Calea furnizorului, `cat1 / cat2 / cat3`.
+ * @param int    $term_id Categoria din magazin; 0 șterge asocierea.
+ * @return string|WP_Error Numele categoriei, sau eroare.
+ */
+function ccs_categorie_leaga( $cale, $term_id ) {
+	global $wpdb;
+
+	$cale = trim( (string) $cale );
+	if ( '' === $cale ) {
+		return new WP_Error( 'ccs_fara_cale', __( 'Lipsește calea.', 'conex-conect-sync' ) );
+	}
+
+	$tabel = ccs_tabel( 'categorii' );
+	$wpdb->delete( $tabel, array( 'cale' => $cale, 'contine' => '' ) );
+
+	if ( ! $term_id ) {
+		ccs_decizie_scrie( 'categorie', $cale, 'mapat', '' );
+		return '';
+	}
+
+	$termen = get_term( (int) $term_id, 'product_cat' );
+	if ( ! $termen || is_wp_error( $termen ) ) {
+		return new WP_Error( 'ccs_fara_categorie', __( 'Categoria nu există.', 'conex-conect-sync' ) );
+	}
+
+	$wpdb->insert(
+		$tabel,
+		array(
+			'cale'      => $cale,
+			'contine'   => '',
+			'term_id'   => (int) $term_id,
+			'incredere' => 100,
+			'produse'   => 0,
+			'sursa'     => 'om',
+			'creat_la'  => current_time( 'mysql' ),
+		)
+	);
+
+	ccs_decizie_scrie( 'categorie', $cale, 'mapat', $termen->name );
+
+	return (string) $termen->name;
+}
+
+/**
  * Dintre niște term_id, care mai există în `product_cat`.
  *
  * O regulă ține un `term_id`, iar categoriile de pe site se șterg și se comasează fără ca cineva să se uite la

@@ -320,6 +320,166 @@ function ccs_admin_ajax_token() {
 add_action( 'wp_ajax_ccs_token', 'ccs_admin_ajax_token' );
 
 /**
+ * Pune unul sau mai multe produse ale furnizorului într-o stare de import.
+ *
+ * Trei stări: `adu` intră la următorul import, `nu` dispare din listă și nu se mai propune, iar `sterge`
+ * șterge decizia, adică îl întoarce la starea nehotărâtă. A treia e necesară tocmai pentru că primele două
+ * sunt alegeri, iar o alegere trebuie să poată fi luată înapoi.
+ *
+ * @return void
+ */
+function ccs_admin_ajax_import_stare() {
+	ccs_admin_ajax_poarta();
+
+	$brut   = isset( $_POST['coduri'] ) ? sanitize_text_field( wp_unslash( $_POST['coduri'] ) ) : '';
+	$coduri = array_values( array_filter( array_map( 'trim', explode( ',', $brut ) ) ) );
+	$stare  = sanitize_key( wp_unslash( $_POST['stare'] ?? '' ) );
+
+	if ( ! $coduri ) {
+		wp_send_json_error( array( 'mesaj' => __( 'Nu ai ales niciun produs.', 'conex-conect-sync' ) ) );
+	}
+	if ( ! in_array( $stare, array( 'adu', 'nu', 'sterge' ), true ) ) {
+		wp_send_json_error( array( 'mesaj' => __( 'Stare necunoscută.', 'conex-conect-sync' ) ) );
+	}
+
+	global $wpdb;
+	$scrise = 0;
+	foreach ( $coduri as $cod ) {
+		if ( 'sterge' === $stare ) {
+			$wpdb->delete( ccs_tabel( 'decizii' ), array( 'tip' => 'import', 'referinta' => $cod ) );
+			$scrise++;
+			continue;
+		}
+		$r = ccs_decizie_scrie( 'import', $cod, $stare );
+		if ( ! is_wp_error( $r ) ) {
+			$scrise++;
+		}
+	}
+
+	ccs_admin_uita();
+
+	wp_send_json_success(
+		array(
+			'scrise' => $scrise,
+			'efect'  => 'nu' === $stare
+				? sprintf(
+					/* translators: %d: câte produse. */
+					_n( '%d produs nu se mai propune.', '%d produse nu se mai propun.', $scrise, 'conex-conect-sync' ),
+					$scrise
+				)
+				: sprintf(
+					/* translators: %d: câte produse. */
+					_n( '%d produs ales pentru import.', '%d produse alese pentru import.', $scrise, 'conex-conect-sync' ),
+					$scrise
+				),
+		)
+	);
+}
+add_action( 'wp_ajax_ccs_import_stare', 'ccs_admin_ajax_import_stare' );
+
+/**
+ * O pagină din lista de produse a furnizorului, randată pe server.
+ *
+ * Randarea stă tot în PHP, nu se mută în JavaScript: cardul calculează prețul după politica de preț, citește
+ * starea de import și știe de ce un produs nu se poate aduce. Toate astea ar fi trebuit scrise a doua oară în
+ * browser, iar două randări ale aceluiași lucru se depărtează la prima schimbare.
+ *
+ * @return void
+ */
+function ccs_admin_ajax_catalog_lista() {
+	ccs_admin_ajax_poarta();
+
+	$cautare = sanitize_text_field( wp_unslash( $_POST['cautare'] ?? '' ) );
+	$brand   = sanitize_text_field( wp_unslash( $_POST['brand'] ?? '' ) );
+	$cale    = sanitize_text_field( wp_unslash( $_POST['cale'] ?? '' ) );
+	$pagina  = max( 1, (int) ( $_POST['pagina'] ?? 1 ) );
+	$toate   = ! empty( $_POST['toate'] );
+
+	$r = ccs_catalog_rasfoire(
+		array(
+			'cautare'          => $cautare,
+			'brand'            => $brand,
+			'cale'             => $cale,
+			'doar_importabile' => ! $toate,
+			'pagina'           => $pagina,
+		)
+	);
+
+	ob_start();
+	ccs_ui_catalog_lista( $r, $cautare, $brand, $cale );
+	$html = ob_get_clean();
+
+	wp_send_json_success(
+		array(
+			'html'   => $html,
+			'total'  => (int) $r['total'],
+			'pagina' => (int) $r['pagina'],
+			'pagini' => (int) $r['pagini'],
+		)
+	);
+}
+add_action( 'wp_ajax_ccs_catalog_lista', 'ccs_admin_ajax_catalog_lista' );
+
+/**
+ * Creează o categorie în magazin și leagă de ea o cale a furnizorului.
+ *
+ * Roli se uită întâi la produse și abia apoi hotărăște dacă merită o categorie. Până acum panoul cerea invers:
+ * categoria trebuia să existe ca produsele să poată fi alese, deci omul trebuia să decidă fără să fi văzut ce
+ * decide.
+ *
+ * @return void
+ */
+function ccs_admin_ajax_categorie_noua() {
+	ccs_admin_ajax_poarta();
+
+	$nume   = sanitize_text_field( wp_unslash( $_POST['nume'] ?? '' ) );
+	$cale   = sanitize_text_field( wp_unslash( $_POST['cale'] ?? '' ) );
+	$parinte = (int) ( $_POST['parinte'] ?? 0 );
+
+	if ( '' === $nume ) {
+		wp_send_json_error( array( 'mesaj' => __( 'Scrie un nume pentru categorie.', 'conex-conect-sync' ) ) );
+	}
+
+	$exista = term_exists( $nume, 'product_cat', $parinte ?: null );
+	if ( $exista ) {
+		$term_id = (int) ( is_array( $exista ) ? $exista['term_id'] : $exista );
+	} else {
+		$creat = wp_insert_term( $nume, 'product_cat', $parinte ? array( 'parent' => $parinte ) : array() );
+		if ( is_wp_error( $creat ) ) {
+			wp_send_json_error( array( 'mesaj' => $creat->get_error_message() ) );
+		}
+		$term_id = (int) $creat['term_id'];
+	}
+
+	if ( '' !== $cale ) {
+		$legat = ccs_categorie_leaga( $cale, $term_id );
+		if ( is_wp_error( $legat ) ) {
+			wp_send_json_error( array( 'mesaj' => $legat->get_error_message() ) );
+		}
+	}
+
+	ccs_admin_uita();
+
+	wp_send_json_success(
+		array(
+			'term_id' => $term_id,
+			'efect'   => $exista
+				? sprintf(
+					/* translators: %s: numele categoriei. */
+					__( 'Categoria „%s” exista deja; am legat calea de ea.', 'conex-conect-sync' ),
+					$nume
+				)
+				: sprintf(
+					/* translators: %s: numele categoriei. */
+					__( 'Categoria „%s” a fost creată, iar calea e legată de ea.', 'conex-conect-sync' ),
+					$nume
+				),
+		)
+	);
+}
+add_action( 'wp_ajax_ccs_categorie_noua', 'ccs_admin_ajax_categorie_noua' );
+
+/**
  * Subsolul paginilor pluginului.
  *
  * WordPress scrie acolo „Thank you for creating with WordPress”, ceea ce pe o pagină de plugin nu spune nimic
@@ -957,49 +1117,27 @@ add_action( 'wp_ajax_ccs_revino', 'ccs_admin_ajax_revino' );
  */
 function ccs_admin_ajax_mapeaza() {
 	ccs_admin_ajax_poarta();
-	global $wpdb;
 
 	$cale    = sanitize_text_field( wp_unslash( $_POST['cale'] ?? '' ) );
 	$term_id = (int) ( $_POST['term_id'] ?? 0 );
-	if ( '' === $cale ) {
-		wp_send_json_error( array( 'mesaj' => __( 'Lipsește calea.', 'conex-conect-sync' ) ) );
+
+	$nume = ccs_categorie_leaga( $cale, $term_id );
+	if ( is_wp_error( $nume ) ) {
+		wp_send_json_error( array( 'mesaj' => $nume->get_error_message() ) );
 	}
 
-	$tabel = ccs_tabel( 'categorii' );
-	$wpdb->delete( $tabel, array( 'cale' => $cale, 'contine' => '' ) );
+	ccs_admin_uita();
 
-	if ( ! $term_id ) {
-		ccs_admin_uita();
+	if ( '' === $nume ) {
 		wp_send_json_success( array( 'efect' => __( 'Asocierea a fost ștearsă.', 'conex-conect-sync' ) ) );
 	}
-
-	$termen = get_term( $term_id, 'product_cat' );
-	if ( ! $termen || is_wp_error( $termen ) ) {
-		wp_send_json_error( array( 'mesaj' => __( 'Categoria nu există.', 'conex-conect-sync' ) ) );
-	}
-
-	$wpdb->insert(
-		$tabel,
-		array(
-			'cale'      => $cale,
-			'contine'   => '',
-			'term_id'   => $term_id,
-			'incredere' => 100,
-			'produse'   => 0,
-			'sursa'     => 'om',
-			'creat_la'  => current_time( 'mysql' ),
-		)
-	);
-
-	ccs_decizie_scrie( 'categorie', $cale, 'mapat', $termen->name );
-	ccs_admin_uita();
 
 	wp_send_json_success(
 		array(
 			'efect' => sprintf(
 				/* translators: %s: numele categoriei. */
 				__( 'Asociate cu „%s”. Produsele din această categorie trec în lista de import.', 'conex-conect-sync' ),
-				$termen->name
+				$nume
 			),
 		)
 	);

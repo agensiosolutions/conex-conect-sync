@@ -254,6 +254,35 @@ function ccs_import_motiv_categorie( $p, $term ) {
 }
 
 /**
+ * Codurile aflate într-o anumită stare de import.
+ *
+ * Trei stări, nu două: `adu` înseamnă „la următorul import”, `nu` înseamnă „nu mi-l mai propune”, iar lipsa
+ * unei decizii e starea în care sunt toate la început. A treia nu se scrie nicăieri, tocmai pentru că e
+ * implicită: o listă de douăzeci de mii de produse nedecise n-ar avea ce căuta în baza de date.
+ *
+ * @param string $stare `adu` sau `nu`.
+ * @return array Coduri.
+ */
+function ccs_import_stari( $stare ) {
+	static $cache = array();
+	if ( isset( $cache[ $stare ] ) ) {
+		return $cache[ $stare ];
+	}
+
+	$coduri = array();
+	if ( function_exists( 'ccs_decizii_curente' ) ) {
+		foreach ( ccs_decizii_curente( 'import' ) as $cod => $d ) {
+			if ( $stare === $d['valoare'] ) {
+				$coduri[] = (string) $cod;
+			}
+		}
+	}
+
+	$cache[ $stare ] = $coduri;
+	return $coduri;
+}
+
+/**
  * Catalogul furnizorului, răsfoibil: filtrat, căutat și paginat.
  *
  * Oferta promite „filtrezi după categorie, brand și stoc, vezi ce nu ai pe site și imporți cu un click”, și o
@@ -277,6 +306,9 @@ function ccs_catalog_rasfoire( $arg = array() ) {
 			'brand'            => '',
 			'cale'             => '',
 			'doar_importabile' => false,
+			// Produsele pe care omul le-a trimis la „Nu importa” nu se mai propun. Se pot aduce înapoi în
+			// listă, fiindcă o hotărâre luată într-o zi proastă nu trebuie să fie definitivă.
+			'arata_respinse'   => false,
 			'pagina'           => 1,
 			'pe_pagina'        => 24,
 		)
@@ -288,6 +320,14 @@ function ccs_catalog_rasfoire( $arg = array() ) {
 
 	$unde   = array( 'l.product_id IS NULL' );
 	$valori = array();
+
+	// Excluderea se face în SQL, nu după paginare: altfel o pagină de 24 ar veni cu goluri, iar numărul total
+	// ar minți. Codurile respinse sunt zeci, nu mii, deci lista din `NOT IN` rămâne scurtă.
+	$respinse = ccs_import_stari( 'nu' );
+	if ( $respinse && ! $arg['arata_respinse'] ) {
+		$unde[] = 'c.cod NOT IN ( ' . implode( ', ', array_fill( 0, count( $respinse ), '%s' ) ) . ' )';
+		$valori = array_merge( $valori, $respinse );
+	}
 
 	if ( '' !== trim( (string) $arg['cautare'] ) ) {
 		$cauta    = '%' . $wpdb->esc_like( trim( (string) $arg['cautare'] ) ) . '%';

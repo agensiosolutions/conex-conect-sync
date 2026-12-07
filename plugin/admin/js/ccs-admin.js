@@ -484,6 +484,195 @@
 			} );
 	} );
 
+	/* ---------------------------------------------------------------- catalogul furnizorului */
+
+	/* Filtrele raman in URL, ca butonul Inapoi sa functioneze si o cautare sa se poata trimite cuiva, dar
+	   lista se schimba pe loc. Paginarea prin reincarcare arunca omul in capul paginii si il pune sa deruleze
+	   iar pana la produse, la fiecare pagina. Pe o lista din care alegi produs cu produs, asta e inacceptabil. */
+	function filtreleCatalogului() {
+		var f = document.querySelector( '.ccs-filtre__form' );
+		if ( ! f ) {
+			return null;
+		}
+		return {
+			cautare: ( f.querySelector( '[name=ccs_caut]' ) || {} ).value || '',
+			brand: ( f.querySelector( '[name=ccs_brand]' ) || {} ).value || '',
+			cale: ( f.querySelector( '[name=ccs_cale]' ) || {} ).value || '',
+			toate: ( f.querySelector( '[name=ccs_toate]' ) || {} ).checked ? 1 : 0
+		};
+	}
+
+	function incarcaLista( pagina, pastreazaLocul ) {
+		var zona = document.querySelector( '[data-lista-produse]' );
+		var f = filtreleCatalogului();
+		if ( ! zona || ! f ) {
+			return;
+		}
+
+		var sus = zona.getBoundingClientRect().top + window.scrollY;
+		zona.classList.add( 'e-incarca' );
+
+		trimite( 'ccs_catalog_lista', {
+			cautare: f.cautare, brand: f.brand, cale: f.cale, toate: f.toate, pagina: pagina || 1
+		} ).then( function ( r ) {
+			zona.classList.remove( 'e-incarca' );
+			if ( ! r || ! r.success || ! r.data ) {
+				return;
+			}
+			zona.innerHTML = r.data.html;
+
+			/* URL-ul tine pasul, ca Inapoi sa duca unde trebuie. */
+			var u = new URL( window.location.href );
+			u.searchParams.set( 'ccs_pag', r.data.pagina );
+			if ( f.cautare ) { u.searchParams.set( 'ccs_caut', f.cautare ); } else { u.searchParams.delete( 'ccs_caut' ); }
+			if ( f.brand ) { u.searchParams.set( 'ccs_brand', f.brand ); } else { u.searchParams.delete( 'ccs_brand' ); }
+			if ( f.cale ) { u.searchParams.set( 'ccs_cale', f.cale ); } else { u.searchParams.delete( 'ccs_cale' ); }
+			window.history.replaceState( {}, '', u );
+
+			/* Lista ramane unde era pe ecran: la pagina urmatoare vrei acelasi loc, nu capul paginii. */
+			if ( ! pastreazaLocul ) {
+				window.scrollTo( { top: sus - 80, behavior: 'smooth' } );
+			}
+		} ).catch( function () {
+			zona.classList.remove( 'e-incarca' );
+		} );
+	}
+
+	/* Paginarea. */
+	document.addEventListener( 'click', function ( ev ) {
+		var leg = ev.target.closest( '[data-lista-produse] .ccs-paginare a' );
+		if ( ! leg ) {
+			return;
+		}
+		ev.preventDefault();
+		var u = new URL( leg.href, window.location.origin );
+		incarcaLista( parseInt( u.searchParams.get( 'ccs_pag' ) || '1', 10 ), false );
+	} );
+
+	/* Filtrele: trimiterea formularului nu mai reincarca pagina. */
+	document.addEventListener( 'submit', function ( ev ) {
+		if ( ! ev.target.classList || ! ev.target.classList.contains( 'ccs-filtre__form' ) ) {
+			return;
+		}
+		if ( ! document.querySelector( '[data-lista-produse]' ) ) {
+			return;
+		}
+		ev.preventDefault();
+		incarcaLista( 1, true );
+	} );
+
+	document.addEventListener( 'change', function ( ev ) {
+		var c = ev.target.closest( '.ccs-filtre__form select, .ccs-filtre__form input[type=checkbox]' );
+		if ( ! c || ! document.querySelector( '[data-lista-produse]' ) ) {
+			return;
+		}
+		incarcaLista( 1, true );
+	} );
+
+	/* Unde merg produsele dintr-o categorie a furnizorului. Fie alegi una care exista, fie scrii un nume si o
+	   creeaza pe loc: asta e ordinea in care lucreaza omul, care se uita intai la produse. */
+	document.addEventListener( 'click', function ( ev ) {
+		var b = ev.target.closest( '.ccs-unde__schimba' );
+		if ( ! b ) {
+			return;
+		}
+		var f = b.closest( '.ccs-unde' ).querySelector( '.ccs-unde__formular' );
+		if ( f ) {
+			f.hidden = ! f.hidden;
+		}
+	} );
+
+	document.addEventListener( 'click', function ( ev ) {
+		var b = ev.target.closest( '.ccs-unde__salveaza' );
+		if ( ! b ) {
+			return;
+		}
+		var zona = b.closest( '.ccs-unde' );
+		var stare = zona.querySelector( '.ccs-unde__stare' );
+		var nume = ( zona.querySelector( '.ccs-unde__nume' ) || {} ).value || '';
+		var ales = parseInt( ( zona.querySelector( '.ccs-unde__alege' ) || {} ).value || '0', 10 );
+
+		if ( ! nume.trim() && ! ales ) {
+			stare.className = 'ccs-stare-text ccs-stare-text--problema';
+			stare.textContent = 'Alege o categorie sau scrie un nume.';
+			return;
+		}
+
+		b.disabled = true;
+		stare.className = 'ccs-stare-text';
+		stare.textContent = 'Salvez...';
+
+		/* Numele scris are intaietate: daca omul a scris ceva, aia vrea, nu ce era ales in lista. */
+		var actiune = nume.trim() ? 'ccs_categorie_noua' : 'ccs_mapeaza';
+		var date = nume.trim()
+			? { nume: nume.trim(), cale: zona.dataset.cale, parinte: 0 }
+			: { cale: zona.dataset.cale, term_id: ales };
+
+		trimite( actiune, date ).then( function ( r ) {
+			b.disabled = false;
+			if ( r && r.success ) {
+				window.location.reload();
+				return;
+			}
+			stare.className = 'ccs-stare-text ccs-stare-text--problema';
+			stare.textContent = ( r && r.data && r.data.mesaj ) || 'Nu a mers.';
+		} ).catch( function () {
+			b.disabled = false;
+			stare.className = 'ccs-stare-text ccs-stare-text--problema';
+			stare.textContent = 'Nu a mers.';
+		} );
+	} );
+
+	/* Alegerea pe produs: „Import in site” sau „Nu importa”. A doua apasare pe acelasi buton ia hotararea
+	   inapoi, fiindca o alegere fara drum de intoarcere nu e o alegere. */
+	document.addEventListener( 'click', function ( ev ) {
+		var buton = ev.target.closest( '.ccs-alege' );
+		if ( ! buton ) {
+			return;
+		}
+		var card = buton.closest( '.ccs-produs-card' );
+		if ( ! card ) {
+			return;
+		}
+
+		var era = buton.getAttribute( 'aria-pressed' ) === 'true';
+		var stare = era ? 'sterge' : buton.dataset.stare;
+
+		card.querySelectorAll( '.ccs-alege' ).forEach( function ( b ) {
+			b.disabled = true;
+		} );
+
+		trimite( 'ccs_import_stare', { coduri: card.dataset.cod, stare: stare } ).then( function ( r ) {
+			card.querySelectorAll( '.ccs-alege' ).forEach( function ( b ) {
+				b.disabled = false;
+				b.setAttribute( 'aria-pressed', 'false' );
+				b.classList.remove( 'e-ales' );
+			} );
+			card.classList.remove( 'ccs-produs-card--adu', 'ccs-produs-card--nu' );
+
+			if ( ! r || ! r.success ) {
+				return;
+			}
+			if ( 'sterge' === stare ) {
+				return;
+			}
+			buton.setAttribute( 'aria-pressed', 'true' );
+			buton.classList.add( 'e-ales' );
+			card.classList.add( 'ccs-produs-card--' + stare );
+
+			/* „Nu importa” inseamna „nu mi-l mai propune”, deci cardul pleaca din lista. Nu pe loc: ramane o
+			   clipa marcat, ca omul sa vada ce a apasat inainte sa dispara. */
+			if ( 'nu' === stare ) {
+				window.setTimeout( function () {
+					card.classList.add( 'e-pleaca' );
+					window.setTimeout( function () { card.remove(); }, 260 );
+				}, 420 );
+			}
+		} ).catch( function () {
+			card.querySelectorAll( '.ccs-alege' ).forEach( function ( b ) { b.disabled = false; } );
+		} );
+	} );
+
 	/* Stergerea tokenului. Separat de salvare, si cu doua apasari: e singurul lucru din ecran care strica ceva. */
 	document.addEventListener( 'click', function ( ev ) {
 		var buton = ev.target.closest( '.ccs-token__sterge' );

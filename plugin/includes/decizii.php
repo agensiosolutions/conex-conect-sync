@@ -45,6 +45,12 @@ function ccs_decizii_tipuri() {
 			'intrebare' => __( 'Categoria din magazin în care se încadrează o categorie a furnizorului', 'conex-conect-sync' ),
 			'valori'    => array( 'mapat' ),
 		),
+		'import'        => array(
+			'intrebare' => __( 'Produsul furnizorului se aduce pe site sau nu', 'conex-conect-sync' ),
+			// `adu` înseamnă „la următorul import”, `nu` înseamnă „nu mi-l mai propune”. Lipsa unei decizii e
+			// a treia stare, cea în care sunt toate la început: rămâne în listă, nedecis.
+			'valori'    => array( 'adu', 'nu' ),
+		),
 		'prima_aplicare' => array(
 			'intrebare' => __( 'Pornirea sincronizării pe magazinul real', 'conex-conect-sync' ),
 			'valori'    => array( 'aprobat' ),

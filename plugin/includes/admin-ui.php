@@ -2281,9 +2281,12 @@ function ccs_admin_tab_catalog() {
 	// se mai cheamă de nicăieri, fiindcă răsfoirea arată același lucru și lasă omul să aleagă.
 	ccs_ui_catalog_rasfoire();
 
-	ccs_ui_eticheta_sectiune( __( 'Starea celor două cataloage', 'conex-conect-sync' ) );
-	ccs_ui_catalog_bare( $c, $grupuri, $pot, $m );
-	ccs_ui_catalog_miscare( $m );
+	// Cardul „Starea celor două cataloage” a plecat de aici. Arăta distribuția celor douăzeci de mii de
+	// produse și mișcarea furnizorului: lucruri interesante o dată, nu săptămânal, și din care nu ieșea
+	// niciodată o acțiune. Pe un tab care a devenit un loc de lucru, ocupa locul lucrului.
+	// `ccs_ui_catalog_bare()` și `ccs_ui_catalog_miscare()` rămân scrise, nechemate de nicăieri: semnalate,
+	// nu șterse, fiindcă pot folosi într-un ecran de raport.
+	ccs_ui_eticheta_sectiune( __( 'Ce iese din catalogul furnizorului', 'conex-conect-sync' ) );
 	ccs_ui_catalog_dispare( $grupuri );
 }
 
@@ -2766,6 +2769,102 @@ function ccs_ui_catalog_rasfoire() {
 
 	ccs_ui_catalog_filtre_bara( $cautare, $brand, $cale, $toate );
 
+	if ( '' !== $cale ) {
+		ccs_ui_catalog_unde_merg( $cale );
+	}
+
+	echo '<div class="ccs-lista-produse" data-lista-produse>';
+	ccs_ui_catalog_lista( $r, $cautare, $brand, $cale );
+	echo '</div>';
+
+	ccs_ui_card_sfarsit();
+}
+
+/**
+ * Unde ajung pe site produsele dintr-o categorie a furnizorului.
+ *
+ * Apare numai când te uiți la o singură cale, fiindcă atunci întrebarea are un răspuns. Până acum ordinea era
+ * invers: trebuia să asociezi categoria ca să poți alege produsele, deci omul hotăra unde le pune înainte să
+ * fi văzut ce pune. Roli lucrează pe dos, și are dreptate: se uită la produse, și dacă îi convin, abia atunci
+ * le face o categorie.
+ *
+ * @param string $cale Calea furnizorului.
+ * @return void
+ */
+function ccs_ui_catalog_unde_merg( $cale ) {
+	$term_id = 0;
+	foreach ( ccs_categorii_reguli() as $r ) {
+		if ( $r['cale'] === $cale && '' === $r['contine'] ) {
+			$term_id = (int) $r['term_id'];
+			break;
+		}
+	}
+	$termen = $term_id ? get_term( $term_id, 'product_cat' ) : null;
+	$are    = $termen && ! is_wp_error( $termen );
+	?>
+	<div class="ccs-unde" data-cale="<?php echo esc_attr( $cale ); ?>">
+		<span class="ccs-unde__eticheta"><?php esc_html_e( 'Produsele de aici ajung în:', 'conex-conect-sync' ); ?></span>
+
+		<?php if ( $are ) : ?>
+			<?php
+			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- construită de noi, escapată.
+			echo ccs_ui_pastila( $termen->name, 'bine' );
+			?>
+			<button type="button" class="ccs-btn ccs-btn--mic ccs-btn--fantoma ccs-unde__schimba">
+				<?php esc_html_e( 'Schimbă', 'conex-conect-sync' ); ?>
+			</button>
+		<?php else : ?>
+			<?php
+			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- construită de noi, escapată.
+			echo ccs_ui_pastila( __( 'nicio categorie încă', 'conex-conect-sync' ), 'atentie' );
+			?>
+			<button type="button" class="ccs-btn ccs-btn--mic ccs-btn--fantoma ccs-unde__schimba">
+				<?php esc_html_e( 'Alege sau creează una', 'conex-conect-sync' ); ?>
+			</button>
+		<?php endif; ?>
+
+		<div class="ccs-unde__formular" hidden>
+			<?php
+			wp_dropdown_categories(
+				array(
+					'taxonomy'         => 'product_cat',
+					'name'             => 'ccs_unde_term',
+					'class'            => 'ccs-intrare ccs-unde__alege',
+					'orderby'          => 'name',
+					'hierarchical'     => true,
+					'hide_empty'       => false,
+					'selected'         => $term_id,
+					'show_option_none' => __( 'Alege o categorie existentă', 'conex-conect-sync' ),
+					'option_none_value' => 0,
+				)
+			);
+			?>
+			<span class="ccs-unde__sau"><?php esc_html_e( 'sau', 'conex-conect-sync' ); ?></span>
+			<input type="text" class="ccs-intrare ccs-unde__nume"
+				placeholder="<?php esc_attr_e( 'Numele unei categorii noi', 'conex-conect-sync' ); ?>">
+			<button type="button" class="ccs-btn ccs-btn--principal ccs-btn--mic ccs-unde__salveaza">
+				<?php esc_html_e( 'Salvează', 'conex-conect-sync' ); ?>
+			</button>
+			<span class="ccs-stare-text ccs-unde__stare"></span>
+		</div>
+	</div>
+	<?php
+}
+
+/**
+ * Grila de produse plus paginarea, fără cardul din jur.
+ *
+ * Separată de restul tocmai ca să poată fi randată și la cerere, pentru înlocuirea pe loc: paginarea prin
+ * reîncărcarea paginii arunca omul înapoi în capul ei, iar el trebuia să deruleze iar până la listă. Pe o
+ * listă din care alegi produs cu produs, asta înseamnă că pierzi locul la fiecare pagină.
+ *
+ * @param array  $r       Rezultatul răsfoirii.
+ * @param string $cautare Căutarea curentă.
+ * @param string $brand   Brandul ales.
+ * @param string $cale    Calea aleasă.
+ * @return void
+ */
+function ccs_ui_catalog_lista( $r, $cautare = '', $brand = '', $cale = '' ) {
 	if ( ! $r['randuri'] ) {
 		$filtrat = '' !== $cautare || '' !== $brand || '' !== $cale;
 		ccs_ui_gol(
@@ -2776,18 +2875,19 @@ function ccs_ui_catalog_rasfoire() {
 				? __( 'Încearcă fără filtre, sau bifează „arată și produsele incomplete”.', 'conex-conect-sync' )
 				: __( 'Vezi explicația de mai sus: nu e o eroare, doar nu sunt încă produse gata de adus.', 'conex-conect-sync' )
 		);
-		ccs_ui_card_sfarsit();
 		return;
 	}
 
+	// O singură citire a deciziilor pentru toată pagina, nu una pe card.
+	$stari = function_exists( 'ccs_decizii_curente' ) ? ccs_decizii_curente( 'import' ) : array();
+
 	echo '<div class="ccs-grila-produse">';
 	foreach ( $r['randuri'] as $p ) {
-		ccs_ui_card_produs( $p );
+		ccs_ui_card_produs( $p, (string) ( $stari[ $p->cod ]['valoare'] ?? '' ) );
 	}
 	echo '</div>';
 
 	ccs_ui_paginare( $r['pagina'], $r['pagini'] );
-	ccs_ui_card_sfarsit();
 }
 
 /**
@@ -2858,9 +2958,9 @@ function ccs_ui_catalog_filtre_bara( $cautare, $brand, $cale, $toate ) {
  * @param object $p Produsul.
  * @return void
  */
-function ccs_ui_card_produs( $p ) {
-	$poze       = ccs_imagini_produs( (int) $p->product_id, 1 );
-	$pret       = ccs_pret(
+function ccs_ui_card_produs( $p, $stare = '' ) {
+	$poze      = ccs_imagini_produs( (int) $p->product_id, 1 );
+	$pret      = ccs_pret(
 		(float) $p->cost,
 		(float) $p->taxa_eco,
 		array(
@@ -2870,12 +2970,16 @@ function ccs_ui_card_produs( $p ) {
 			'cat3'  => $p->cat3,
 		)
 	);
-	$categorie  = ccs_categorie_pentru( (array) $p );
-	$se_importa = $poze && (float) $p->cost > 0 && (int) $p->stoc > 0 && $categorie;
+	$categorie = ccs_categorie_pentru( (array) $p );
+
+	// Lipsa categoriei nu mai blochează alegerea. Până acum cardul fără categorie avea bifa stinsă, adică
+	// exact produsele pe care Roli voia să le vadă ca să hotărască dacă merită o categorie nouă erau cele pe
+	// care nu le putea alege. Ce blochează cu adevărat importul e lipsa pozei, a costului sau a stocului:
+	// alea nu se pot repara dintr-o decizie de-a lui.
+	$poate = $poze && (float) $p->cost > 0 && (int) $p->stoc > 0;
 	?>
-	<label class="ccs-produs-card<?php echo $se_importa ? '' : ' ccs-produs-card--blocat'; ?>">
-		<input type="checkbox" class="ccs-bifa-produs" value="<?php echo esc_attr( $p->cod ); ?>"
-			<?php disabled( ! $se_importa ); ?>>
+	<div class="ccs-produs-card<?php echo $poate ? '' : ' ccs-produs-card--blocat'; ?><?php echo $stare ? ' ccs-produs-card--' . esc_attr( $stare ) : ''; ?>"
+		data-cod="<?php echo esc_attr( $p->cod ); ?>">
 
 		<span class="ccs-produs-card__poza">
 			<?php if ( $poze ) : ?>
@@ -2889,23 +2993,38 @@ function ccs_ui_card_produs( $p ) {
 		<span class="ccs-produs-card__jos">
 			<span class="ccs-produs-card__pret"><?php echo esc_html( ccs_lei( $pret ) ); ?> lei</span>
 			<?php
-			if ( $se_importa ) {
-				echo wp_kses_post(
-					ccs_ui_pastila(
-						sprintf(
-							/* translators: %d: stocul la furnizor. */
-							__( 'stoc %d', 'conex-conect-sync' ),
-							(int) $p->stoc
-						),
-						'bine'
-					)
+			if ( $poate ) {
+				// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- construită de noi, escapată.
+				echo ccs_ui_pastila(
+					sprintf(
+						/* translators: %d: stocul la furnizor. */
+						__( 'stoc %d', 'conex-conect-sync' ),
+						(int) $p->stoc
+					),
+					'bine'
 				);
 			} else {
-				echo wp_kses_post( ccs_ui_pastila( ccs_ui_de_ce_blocat( $p, $poze, $categorie ), 'atentie' ) );
+				// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- construită de noi, escapată.
+				echo ccs_ui_pastila( ccs_ui_de_ce_blocat( $p, $poze, $categorie ), 'atentie' );
 			}
 			?>
 		</span>
-	</label>
+
+		<?php if ( $poate ) : ?>
+			<span class="ccs-produs-card__alegere">
+				<button type="button" class="ccs-alege ccs-alege--adu<?php echo 'adu' === $stare ? ' e-ales' : ''; ?>"
+					data-stare="adu"
+					aria-pressed="<?php echo 'adu' === $stare ? 'true' : 'false'; ?>">
+					<?php esc_html_e( 'Import în site', 'conex-conect-sync' ); ?>
+				</button>
+				<button type="button" class="ccs-alege ccs-alege--nu<?php echo 'nu' === $stare ? ' e-ales' : ''; ?>"
+					data-stare="nu"
+					aria-pressed="<?php echo 'nu' === $stare ? 'true' : 'false'; ?>">
+					<?php esc_html_e( 'Nu importa', 'conex-conect-sync' ); ?>
+				</button>
+			</span>
+		<?php endif; ?>
+	</div>
 	<?php
 }
 

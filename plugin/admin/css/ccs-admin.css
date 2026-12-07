@@ -250,6 +250,46 @@ body.ccs-pagina #wpbody-content > .updated { margin: 16px 24px 0 4px; }
 .ccs-produs-card__jos { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; }
 .ccs-produs-card__pret { font-size: 15px; font-weight: 600; color: var(--c-text); font-variant-numeric: tabular-nums; }
 
+/* Alegerea pe produs: doua butoane, nu o bifa. O bifa spune „selectat / nu”, dar starea a treia, „nu mi-l mai
+   propune”, nu incape intr-o caseta cu doua pozitii. */
+.ccs-produs-card__alegere { display: flex; gap: 6px; margin-top: 8px; }
+.ccs-alege {
+  flex: 1; padding: 6px 8px; border: 1px solid var(--c-linie); border-radius: 8px;
+  background: #fff; font: inherit; font-size: 12px; line-height: 16px; color: var(--c-text-2);
+  cursor: pointer; white-space: nowrap;
+}
+.ccs-alege:hover { border-color: var(--c-text-3); }
+.ccs-alege:focus-visible { outline: none; box-shadow: var(--c-inel); }
+.ccs-alege[disabled] { opacity: .5; cursor: default; }
+.ccs-alege--adu.e-ales { background: var(--c-verde-fundal); border-color: var(--c-verde); color: var(--c-verde); font-weight: 600; }
+.ccs-alege--nu.e-ales { background: var(--c-atentie-fundal); border-color: var(--c-atentie); color: var(--c-atentie); font-weight: 600; }
+
+/* Cardul ales se vede si de departe, nu doar din buton. */
+.ccs-produs-card--adu { border-color: var(--c-verde); box-shadow: inset 0 0 0 1px var(--c-verde); }
+.ccs-produs-card { transition: opacity .25s ease, transform .25s ease; }
+.ccs-produs-card.e-pleaca { opacity: 0; transform: scale(.96); }
+
+/* Lista in timpul incarcarii: pastreaza inaltimea, ca pagina sa nu sara sub degetul omului. */
+.ccs-lista-produse { position: relative; min-height: 120px; }
+
+/* Unde merg produsele categoriei la care te uiti. Stă deasupra listei, nu în filtre: e un răspuns despre
+   produsele de dedesubt, nu încă un filtru. */
+.ccs-unde {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+  margin: 0 0 12px; padding: 10px 12px; border-radius: 10px;
+  background: var(--c-fundal); border: 1px solid var(--c-linie);
+}
+.ccs-unde__eticheta { font-size: 13px; color: var(--c-text-3); }
+.ccs-unde__formular { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; width: 100%; margin-top: 4px; }
+.ccs-unde__formular[hidden] { display: none; }
+.ccs-unde__sau { font-size: 12px; color: var(--c-text-3); }
+.ccs-unde__nume { min-width: 220px; }
+.ccs-lista-produse.e-incarca { opacity: .45; pointer-events: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ccs-produs-card { transition: none; }
+}
+
 .ccs-paginare { display: flex; align-items: center; justify-content: center; gap: 16px; margin-top: 16px; }
 .ccs-paginare__unde { font-size: 13px; color: var(--c-text-3); font-variant-numeric: tabular-nums; }
 
