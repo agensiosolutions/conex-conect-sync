@@ -394,6 +394,7 @@ function ccs_admin_ajax_catalog_lista() {
 	$cale    = sanitize_text_field( wp_unslash( $_POST['cale'] ?? '' ) );
 	$pagina  = max( 1, (int) ( $_POST['pagina'] ?? 1 ) );
 	$toate   = ! empty( $_POST['toate'] );
+	$stil    = 'randuri' === sanitize_key( wp_unslash( $_POST['stil'] ?? '' ) ) ? 'randuri' : 'grila';
 
 	$r = ccs_catalog_rasfoire(
 		array(
@@ -402,11 +403,13 @@ function ccs_admin_ajax_catalog_lista() {
 			'cale'             => $cale,
 			'doar_importabile' => ! $toate,
 			'pagina'           => $pagina,
+			// Pe rânduri încap mai multe fără să obosească ochiul; în grilă, pozele cer loc.
+			'pe_pagina'        => 'randuri' === $stil ? 40 : 24,
 		)
 	);
 
 	ob_start();
-	ccs_ui_catalog_lista( $r, $cautare, $brand, $cale );
+	ccs_ui_catalog_lista( $r, $cautare, $brand, $cale, $stil );
 	$html = ob_get_clean();
 
 	wp_send_json_success(
@@ -1041,7 +1044,17 @@ function ccs_admin_ajax_importa() {
 		$spus .= ' ' . sprintf( __( '%d eșuate, scrise în jurnal.', 'conex-conect-sync' ), $r['esuate'] );
 	}
 
-	wp_send_json_success( array( 'efect' => $spus ) );
+	// Cifrele, nu doar textul: importul din panou se face pe loturi, iar progresul le adună. Un mesaj gata
+	// scris nu se poate aduna.
+	wp_send_json_success(
+		array(
+			'efect'  => $spus,
+			'create' => (int) $r['create'],
+			'poze'   => (int) $r['poze'],
+			'sarite' => (int) $r['sarite'],
+			'esuate' => (int) $r['esuate'],
+		)
+	);
 }
 add_action( 'wp_ajax_ccs_importa', 'ccs_admin_ajax_importa' );
 

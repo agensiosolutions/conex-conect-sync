@@ -569,25 +569,191 @@
 		incarcaLista( 1, true );
 	} );
 
-	/* „Vezi produsele” de pe o cale a furnizorului: pune calea in filtru, incarca lista si duce omul la ea.
-	   Fara asta, omul care se uita la o categorie trebuia sa coboare singur pana la lista si sa o regaseasca
-	   intr-un select cu nouazeci si sapte de intrari. */
+	/* „Vezi produsele”: deschide produsele categoriei chiar sub randul ei.
+	   Pana acum trimitea omul intr-o lista de jos, unde trebuia sa regaseasca singur calea intr-un select cu
+	   nouazeci si sapte de intrari. Cine se uita la „Placute frana” vrea sa vada placutele acolo. */
+	function numaraAlese( panou ) {
+		return panou.querySelectorAll( '.ccs-prand.e-ales' ).length;
+	}
+
+	function impropspateazaBara( panou ) {
+		var b = panou.querySelector( '[data-bara-import]' );
+		if ( ! b ) {
+			return;
+		}
+		var n = numaraAlese( panou );
+		var buton = b.querySelector( '.ccs-panou__importa' );
+		b.querySelector( '[data-cate]' ).textContent = n;
+		if ( buton ) {
+			buton.disabled = ! n;
+		}
+	}
+
+	function incarcaPanou( panou, pagina ) {
+		panou.classList.add( 'e-incarca' );
+		return trimite( 'ccs_catalog_lista', {
+			cale: panou.dataset.cale, pagina: pagina || 1, stil: 'randuri', toate: 0
+		} ).then( function ( r ) {
+			panou.classList.remove( 'e-incarca' );
+			if ( ! r || ! r.success ) {
+				return;
+			}
+			panou.querySelector( '[data-continut]' ).innerHTML = r.data.html;
+			var t = panou.querySelector( '[data-total]' );
+			if ( t ) {
+				t.textContent = r.data.total;
+			}
+			impropspateazaBara( panou );
+		} ).catch( function () {
+			panou.classList.remove( 'e-incarca' );
+		} );
+	}
+
 	document.addEventListener( 'click', function ( ev ) {
 		var b = ev.target.closest( '.ccs-vezi-produsele' );
 		if ( ! b ) {
 			return;
 		}
-		var sel = document.querySelector( '.ccs-filtre__form [name=ccs_cale]' );
-		var zona = document.querySelector( '[data-lista-produse]' );
-		if ( ! sel || ! zona ) {
+		var rand = b.closest( '[data-cale]' ).parentElement;
+		var panou = rand.querySelector( '[data-panou-produse]' ) || b.closest( '.ccs-de-mapat__rand' ).nextElementSibling;
+		if ( ! panou ) {
 			return;
 		}
-		sel.value = b.dataset.cale;
-		incarcaLista( 1, true );
-		window.scrollTo( {
-			top: zona.getBoundingClientRect().top + window.scrollY - 160,
-			behavior: 'smooth'
+
+		if ( ! panou.hidden ) {
+			panou.hidden = true;
+			b.setAttribute( 'aria-expanded', 'false' );
+			b.textContent = b.dataset.inchis;
+			return;
+		}
+
+		panou.hidden = false;
+		b.setAttribute( 'aria-expanded', 'true' );
+		b.textContent = b.dataset.deschis;
+
+		if ( panou.dataset.incarcat ) {
+			return;
+		}
+		panou.dataset.cale = b.dataset.cale;
+		panou.dataset.incarcat = '1';
+		panou.innerHTML =
+			'<div class="ccs-panou__bara" data-bara-import>' +
+				'<span class="ccs-panou__cate"><strong data-cate>0</strong> alese din <span data-total>…</span></span>' +
+				'<button type="button" class="ccs-btn ccs-btn--principal ccs-btn--mic ccs-panou__importa" disabled>' +
+					( b.dataset.importa || 'Adu-le pe site' ) +
+				'</button>' +
+				'<span class="ccs-stare-text ccs-panou__stare"></span>' +
+			'</div>' +
+			'<div data-continut></div>';
+		incarcaPanou( panou, 1 );
+	} );
+
+	/* Paginarea dinauntrul panoului. */
+	document.addEventListener( 'click', function ( ev ) {
+		var leg = ev.target.closest( '[data-panou-produse] .ccs-paginare a' );
+		if ( ! leg ) {
+			return;
+		}
+		ev.preventDefault();
+		var u = new URL( leg.href, window.location.origin );
+		incarcaPanou( leg.closest( '[data-panou-produse]' ), parseInt( u.searchParams.get( 'ccs_pag' ) || '1', 10 ) );
+	} );
+
+	/* Importul celor alese din panou. */
+	document.addEventListener( 'click', function ( ev ) {
+		var b = ev.target.closest( '.ccs-panou__importa' );
+		if ( ! b ) {
+			return;
+		}
+		var panou = b.closest( '[data-panou-produse]' );
+		var stare = panou.querySelector( '.ccs-panou__stare' );
+		var coduri = [];
+		panou.querySelectorAll( '.ccs-prand.e-ales' ).forEach( function ( r ) {
+			coduri.push( r.dataset.cod );
 		} );
+		if ( ! coduri.length ) {
+			return;
+		}
+
+		b.disabled = true;
+		stare.className = 'ccs-stare-text';
+
+		/* Pe loturi de 30, nu dintr-o data. Fiecare produs adus descarca si pozele lui, iar o categorie are
+		   patru sute cincizeci: o singura cerere ar depasi orice limita de timp a serverului, si de-aia
+		   endpointul are oricum un plafon. Loturile dau si ceva ce o cerere lunga n-ar da: omul vede cat s-a
+		   facut pana acum, deci stie ca merge. */
+		var LOT = 30;
+		var facute = 0;
+		var create = 0;
+		var oprit = false;
+
+		function lotulUrmator() {
+			if ( oprit || facute >= coduri.length ) {
+				b.disabled = false;
+				if ( ! oprit ) {
+					stare.className = 'ccs-stare-text';
+					stare.textContent = create + ' produse aduse pe site.';
+					incarcaPanou( panou, 1 );
+				}
+				return;
+			}
+
+			var lot = coduri.slice( facute, facute + LOT );
+			stare.textContent = 'Aduc produsele... ' + facute + ' din ' + coduri.length;
+
+			trimite( 'ccs_importa', { coduri: lot.join( ',' ) } ).then( function ( r ) {
+				if ( ! r || ! r.success ) {
+					oprit = true;
+					b.disabled = false;
+					stare.className = 'ccs-stare-text ccs-stare-text--problema';
+					stare.textContent = ( r && r.data && r.data.mesaj ) || 'Nu a mers.';
+					return;
+				}
+				facute += lot.length;
+				create += ( r.data && r.data.create ) || 0;
+				lotulUrmator();
+			} ).catch( function () {
+				oprit = true;
+				b.disabled = false;
+				stare.className = 'ccs-stare-text ccs-stare-text--problema';
+				stare.textContent = 'Nu a mers. Aduse pana acum: ' + create + '.';
+			} );
+		}
+
+		lotulUrmator();
+	} );
+
+	/* Alegerea pe rand, inauntrul panoului. Starea de pornire e „ales”, deci cel mai des gest e scoaterea. */
+	document.addEventListener( 'click', function ( ev ) {
+		var buton = ev.target.closest( '.ccs-prand .ccs-alege' );
+		if ( ! buton ) {
+			return;
+		}
+		var rand = buton.closest( '.ccs-prand' );
+		var panou = rand.closest( '[data-panou-produse]' );
+
+		if ( 'nu' === buton.dataset.stare ) {
+			/* „Nu importa” se tine minte: produsul nu se mai propune niciodata. */
+			trimite( 'ccs_import_stare', { coduri: rand.dataset.cod, stare: 'nu' } );
+			rand.classList.add( 'e-pleaca' );
+			window.setTimeout( function () {
+				rand.remove();
+				if ( panou ) {
+					impropspateazaBara( panou );
+				}
+			}, 240 );
+			return;
+		}
+
+		/* „Import in site” e doar alegerea de acum, nu o hotarare pastrata: se scoate si se pune inapoi fara
+		   sa atinga baza de date, iar ce ramane ales pleaca la apasarea butonului din bara. */
+		var ales = ! rand.classList.contains( 'e-ales' );
+		rand.classList.toggle( 'e-ales', ales );
+		buton.classList.toggle( 'e-ales', ales );
+		buton.setAttribute( 'aria-pressed', ales ? 'true' : 'false' );
+		if ( panou ) {
+			impropspateazaBara( panou );
+		}
 	} );
 
 	/* Unde merg produsele dintr-o categorie a furnizorului. Fie alegi una care exista, fie scrii un nume si o

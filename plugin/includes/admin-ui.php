@@ -2276,10 +2276,10 @@ function ccs_admin_tab_catalog() {
 	ccs_ui_catalog_mapare();
 	ccs_ui_catalog_de_mapat( $c );
 
-	ccs_ui_eticheta_sectiune( __( 'Produsele furnizorului', 'conex-conect-sync' ) );
-	// Înlocuiește previzualizarea fixă a primelor produse: `ccs_ui_catalog_produse_noi()` rămâne scrisă, dar nu
-	// se mai cheamă de nicăieri, fiindcă răsfoirea arată același lucru și lasă omul să aleagă.
-	ccs_ui_catalog_rasfoire();
+	// Lista de produse de aici a plecat. Acum produsele se deschid în rândul categoriei lor, iar o a doua
+	// listă, jos, ar fi pus omul să aleagă între două locuri care fac același lucru. `ccs_ui_catalog_rasfoire()`
+	// rămâne scrisă, nechemată: semnalată, nu ștearsă, fiindcă e singurul loc de unde se putea căuta un produs
+	// anume prin tot catalogul, iar dacă lipsa se simte, se aduce înapoi cu o linie.
 
 	// Cardul „Starea celor două cataloage” a plecat de aici. Arăta distribuția celor douăzeci de mii de
 	// produse și mișcarea furnizorului: lucruri interesante o dată, nu săptămânal, și din care nu ieșea
@@ -2647,7 +2647,12 @@ function ccs_ui_catalog_de_mapat( $c ) {
 				// hotarasca unde o pune; pana acum trebuia sa coboare singur pana la lista si sa o
 				// regaseasca in filtru.
 				?>
-				<button type="button" class="ccs-vezi-produsele" data-cale="<?php echo esc_attr( $cale ); ?>">
+				<button type="button" class="ccs-vezi-produsele" data-cale="<?php echo esc_attr( $cale ); ?>"
+					aria-expanded="false"
+					data-inchis="<?php esc_attr_e( 'Vezi produsele', 'conex-conect-sync' ); ?>"
+					data-deschis="<?php esc_attr_e( 'Ascunde produsele', 'conex-conect-sync' ); ?>"
+					data-importa="<?php esc_attr_e( 'Adu-le pe site', 'conex-conect-sync' ); ?>">
+					<?php echo ccs_icon( 'list-view', 14 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 					<?php esc_html_e( 'Vezi produsele', 'conex-conect-sync' ); ?>
 				</button>
 			</div>
@@ -2668,6 +2673,13 @@ function ccs_ui_catalog_de_mapat( $c ) {
 			?>
 			<span class="ccs-stare-text"></span>
 		</div>
+
+		<?php
+		// Panoul cu produsele se deschide chiar sub rândul categoriei, nu într-o listă de jos. Omul care se
+		// uită la „Plăcuțe frână” vrea să vadă plăcuțele acolo, nu să fie trimis în altă parte a paginii și
+		// să le regăsească într-un filtru.
+		?>
+		<div class="ccs-de-mapat__produse" data-panou-produse hidden></div>
 		<?php
 	}
 	echo '</div>';
@@ -2860,6 +2872,75 @@ function ccs_ui_catalog_unde_merg( $cale ) {
 }
 
 /**
+ * Un produs al furnizorului, pe un singur rând.
+ *
+ * Alt desen decât cardul din grilă, pentru alt fel de citit. Grila e bună când te uiți la produse pe care nu
+ * le cunoști și poza e principalul lucru. Lista pe rânduri e bună când treci prin patru sute de plăcuțe de
+ * frână și cauți diferența dintre ele: numele și codul se citesc pe verticală, iar poza e doar un reper.
+ *
+ * Starea implicită e „ales”: când deschizi o categorie, pornești cu toate alese și scoți ce nu vrei. Invers,
+ * ar trebui să apeși de patru sute de ori ca să ajungi unde vrei.
+ *
+ * @param object $p     Produsul.
+ * @param string $stare Starea salvată: `adu`, `nu` sau gol.
+ * @return void
+ */
+function ccs_ui_produs_rand( $p, $stare = '' ) {
+	$poze  = ccs_imagini_produs( (int) $p->product_id, 1 );
+	$pret  = ccs_pret(
+		(float) $p->cost,
+		(float) $p->taxa_eco,
+		array(
+			'brand' => $p->brand,
+			'cat1'  => $p->cat1,
+			'cat2'  => $p->cat2,
+			'cat3'  => $p->cat3,
+		)
+	);
+	$poate = $poze && (float) $p->cost > 0 && (int) $p->stoc > 0;
+	$ales  = 'nu' !== $stare && $poate;
+	?>
+	<div class="ccs-prand<?php echo $ales ? ' e-ales' : ''; ?><?php echo $poate ? '' : ' ccs-prand--blocat'; ?>"
+		data-cod="<?php echo esc_attr( $p->cod ); ?>">
+
+		<span class="ccs-prand__poza">
+			<?php if ( $poze ) : ?>
+				<img src="<?php echo esc_url( $poze[0] ); ?>" alt="" loading="lazy">
+			<?php endif; ?>
+		</span>
+
+		<span class="ccs-prand__nume">
+			<strong><?php echo esc_html( $p->nume ); ?></strong>
+			<small><?php echo esc_html( $p->cod ); ?><?php echo $p->brand ? ' · ' . esc_html( $p->brand ) : ''; ?></small>
+		</span>
+
+		<span class="ccs-prand__pret"><?php echo esc_html( ccs_lei( $pret ) ); ?> lei</span>
+
+		<span class="ccs-prand__stoc">
+			<?php
+			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- construită de noi, escapată.
+			echo $poate
+				? ccs_ui_pastila( sprintf( /* translators: %d: stocul. */ __( 'stoc %d', 'conex-conect-sync' ), (int) $p->stoc ), 'bine' )
+				: ccs_ui_pastila( ccs_ui_de_ce_blocat( $p, $poze, ccs_categorie_pentru( (array) $p ) ), 'atentie' );
+			?>
+		</span>
+
+		<?php if ( $poate ) : ?>
+			<span class="ccs-prand__alegere">
+				<button type="button" class="ccs-alege ccs-alege--adu<?php echo $ales ? ' e-ales' : ''; ?>"
+					data-stare="adu" aria-pressed="<?php echo $ales ? 'true' : 'false'; ?>">
+					<?php esc_html_e( 'Import în site', 'conex-conect-sync' ); ?>
+				</button>
+				<button type="button" class="ccs-alege ccs-alege--nu" data-stare="nu" aria-pressed="false">
+					<?php esc_html_e( 'Nu importa', 'conex-conect-sync' ); ?>
+				</button>
+			</span>
+		<?php endif; ?>
+	</div>
+	<?php
+}
+
+/**
  * Grila de produse plus paginarea, fără cardul din jur.
  *
  * Separată de restul tocmai ca să poată fi randată și la cerere, pentru înlocuirea pe loc: paginarea prin
@@ -2872,7 +2953,7 @@ function ccs_ui_catalog_unde_merg( $cale ) {
  * @param string $cale    Calea aleasă.
  * @return void
  */
-function ccs_ui_catalog_lista( $r, $cautare = '', $brand = '', $cale = '' ) {
+function ccs_ui_catalog_lista( $r, $cautare = '', $brand = '', $cale = '', $stil = 'grila' ) {
 	if ( ! $r['randuri'] ) {
 		$filtrat = '' !== $cautare || '' !== $brand || '' !== $cale;
 		ccs_ui_gol(
@@ -2889,11 +2970,19 @@ function ccs_ui_catalog_lista( $r, $cautare = '', $brand = '', $cale = '' ) {
 	// O singură citire a deciziilor pentru toată pagina, nu una pe card.
 	$stari = function_exists( 'ccs_decizii_curente' ) ? ccs_decizii_curente( 'import' ) : array();
 
-	echo '<div class="ccs-grila-produse">';
-	foreach ( $r['randuri'] as $p ) {
-		ccs_ui_card_produs( $p, (string) ( $stari[ $p->cod ]['valoare'] ?? '' ) );
+	if ( 'randuri' === $stil ) {
+		echo '<div class="ccs-prand-lista">';
+		foreach ( $r['randuri'] as $p ) {
+			ccs_ui_produs_rand( $p, (string) ( $stari[ $p->cod ]['valoare'] ?? '' ) );
+		}
+		echo '</div>';
+	} else {
+		echo '<div class="ccs-grila-produse">';
+		foreach ( $r['randuri'] as $p ) {
+			ccs_ui_card_produs( $p, (string) ( $stari[ $p->cod ]['valoare'] ?? '' ) );
+		}
+		echo '</div>';
 	}
-	echo '</div>';
 
 	ccs_ui_paginare( $r['pagina'], $r['pagini'] );
 }

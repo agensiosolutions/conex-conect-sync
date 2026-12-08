@@ -285,13 +285,63 @@ body.ccs-pagina #wpbody-content > .updated { margin: 16px 24px 0 4px; }
 .ccs-unde__sau { font-size: 12px; color: var(--c-text-3); }
 .ccs-unde__nume { min-width: 220px; }
 
-/* Legătura de la o cale a furnizorului la produsele ei. Discretă: e un drum, nu o acțiune. */
+/* Legătura de la o cale a furnizorului la produsele ei. Era un link discret și nu se vedea: pe rândul ăsta
+   e acțiunea principală, cea cu care începe tot lucrul, deci arată ca un buton. */
 .ccs-vezi-produsele {
-  padding: 0; border: 0; background: none; font: inherit; font-size: 12px;
-  color: var(--c-accent); cursor: pointer; text-decoration: underline; text-underline-offset: 2px;
+  display: inline-flex; align-self: flex-start; align-items: center; gap: 6px; margin-top: 6px;
+  padding: 5px 10px; border: 1px solid var(--c-accent); border-radius: 8px;
+  background: var(--c-accent-fundal); font: inherit; font-size: 12px; font-weight: 500;
+  color: var(--c-accent-inchis); cursor: pointer;
 }
-.ccs-vezi-produsele:hover { text-decoration: none; }
-.ccs-vezi-produsele:focus-visible { outline: none; box-shadow: var(--c-inel); border-radius: 4px; }
+.ccs-vezi-produsele:hover { background: #fff; }
+.ccs-vezi-produsele:focus-visible { outline: none; box-shadow: var(--c-inel); }
+.ccs-vezi-produsele[aria-expanded="true"] { background: var(--c-accent); border-color: var(--c-accent); color: #fff; }
+
+/* Panoul cu produsele, deschis sub rândul categoriei. */
+.ccs-de-mapat__produse {
+  margin: 0 0 10px; padding: 12px; border-radius: 10px;
+  background: var(--c-card); border: 1px solid var(--c-linie);
+}
+.ccs-de-mapat__produse[hidden] { display: none; }
+.ccs-de-mapat__produse.e-incarca { opacity: .45; pointer-events: none; }
+.ccs-panou__bara {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 10px;
+  margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--c-linie);
+}
+.ccs-panou__cate { font-size: 13px; color: var(--c-text-2); }
+.ccs-panou__cate strong { color: var(--c-text); }
+
+/* Un produs pe un rând: poză mică, denumirea și codul pe verticală, alegerea în dreapta. Când treci prin
+   patru sute de plăcuțe de frână, diferența dintre ele e în text, nu în poză. */
+.ccs-prand-lista { display: flex; flex-direction: column; }
+.ccs-prand {
+  display: flex; align-items: center; gap: 10px;
+  padding: 7px 8px; border-radius: 8px; border: 1px solid transparent;
+  transition: opacity .2s ease, transform .2s ease;
+}
+.ccs-prand + .ccs-prand { border-top: 1px solid var(--c-linie); border-radius: 0; }
+.ccs-prand.e-ales { background: var(--c-verde-fundal); border-color: rgba(22, 163, 74, .25); border-radius: 8px; }
+.ccs-prand.e-pleaca { opacity: 0; transform: translateX(-8px); }
+.ccs-prand--blocat { opacity: .6; }
+
+.ccs-prand__poza {
+  flex: none; width: 38px; height: 38px; border-radius: 6px; overflow: hidden;
+  background: var(--c-fundal); display: flex; align-items: center; justify-content: center;
+}
+.ccs-prand__poza img { max-width: 100%; max-height: 100%; object-fit: contain; }
+
+.ccs-prand__nume { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ccs-prand__nume strong { font-size: 13px; font-weight: 500; color: var(--c-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ccs-prand__nume small { font-family: var(--c-mono); font-size: 11px; color: var(--c-text-3); }
+
+.ccs-prand__pret { flex: none; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.ccs-prand__stoc { flex: none; }
+.ccs-prand__alegere { flex: none; display: flex; gap: 6px; }
+
+@media (max-width: 782px) {
+  .ccs-prand { flex-wrap: wrap; }
+  .ccs-prand__nume { flex-basis: 100%; order: -1; }
+}
 .ccs-lista-produse.e-incarca { opacity: .45; pointer-events: none; }
 
 @media (prefers-reduced-motion: reduce) {
